@@ -1,0 +1,11 @@
+.{
+    .name = .zsafe,
+    .fingerprint = 0x4ba0f8e06f3651f1,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.1",
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}
