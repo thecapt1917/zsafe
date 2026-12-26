@@ -287,6 +287,8 @@ fn isTrackedTypeName(name: []const u8) bool {
         "SafeBuffer",
         "SafeList",
         "SafeMap",
+        "Pool",
+        "Channel",
         "Resource",
     };
     for (tracked) |t| {
@@ -506,4 +508,17 @@ test "branch-local deinit does not falsely flag access after block exit" {
     const ds = try analyzeSource(std.testing.allocator, "b.zig", src);
     defer std.testing.allocator.free(ds);
     try std.testing.expectEqual(@as(usize, 0), ds.len);
+}
+
+test "tracks Pool and Channel for ZSAFE003" {
+    const src: [:0]const u8 =
+        \\fn f(a: anytype) !void {
+        \\    var p = Pool(i32).init(a);
+        \\    _ = try p.insert(1);
+        \\}
+    ;
+    const ds = try analyzeSource(std.testing.allocator, "p.zig", src);
+    defer std.testing.allocator.free(ds);
+    try std.testing.expectEqual(@as(usize, 1), ds.len);
+    try std.testing.expectEqual(Code.ZSAFE003, ds[0].code);
 }

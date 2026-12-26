@@ -52,9 +52,9 @@ zig-out/bin/zsafe-lsp                   # JSON-RPC 2.0 over stdio
 | Module | Types |
 |--------|-------|
 | `src/core/` | `Error`, `Owned(T)`, `Borrowed(T)`, `BorrowedMut(T)`, `Scope`, `ScopedRef(T)` |
-| `src/containers/` | `SafeArray(T)`, `SafeString`, `SafeBuffer`, `SafeList(T)`, `SafeMap(K, V)` |
+| `src/containers/` | `SafeArray(T)`, `SafeString`, `SafeBuffer`, `SafeList(T)`, `SafeMap(K, V)`, `Pool(T)` |
 | `src/resource/` | `Resource(T, CleanupErr)` |
-| `src/sync/` | `Arc(T)` / `Shared(T)`, `Mutex(T)`, `RwLock(T)`, `IoMutex(T)` |
+| `src/sync/` | `Arc(T)` / `Shared(T)`, `Mutex(T)`, `RwLock(T)`, `IoMutex(T)`, `Channel(T)` |
 
 ## Documentation
 
