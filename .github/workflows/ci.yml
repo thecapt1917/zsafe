@@ -14,3 +14,5 @@ jobs:
         with:
           version: 0.17.1
       - run: zig build test --summary all
+      - run: zig build examples
+      - run: zig build
