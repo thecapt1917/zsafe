@@ -1,4 +1,13 @@
-# zsafe
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="zsafe banner" width="100%" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Zig-0.17.1-F7A41D?style=flat-square&logo=zig&logoColor=white" alt="Zig 0.17.1" />
+  <img src="https://img.shields.io/badge/License-MIT-blue?style=flat-square" alt="License MIT" />
+  <img src="https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square" alt="Zero Dependencies" />
+  <img src="https://img.shields.io/badge/rules-ZSAFE001--ZSAFE006-orange?style=flat-square" alt="Analyzer Rules ZSAFE001-ZSAFE006" />
+</p>
 
 Memory-safety helpers, static analyzer, and minimal LSP for Zig `0.17.1`.
 
@@ -12,17 +21,17 @@ zsafe does **not** replace Zig's manual control and is **not** equivalent to Rus
 ## Quick Commands
 
 ```bash
-zig build test --summary all       # Library, analyzer, and LSP tests
-zig build examples                 # Run all examples
+zig build test --summary all            # Library, analyzer, and LSP tests
+zig build examples                      # Run all examples
 zig build bench -Doptimize=ReleaseFast  # Run micro-benchmark
-zig build                          # Build zsafe-analyzer & zsafe-lsp
+zig build                               # Build zsafe-analyzer & zsafe-lsp
 ```
 
 ## Tooling
 
 ```bash
 zig-out/bin/zsafe-analyzer src --format=text
-zig-out/bin/zsafe-lsp              # JSON-RPC 2.0 over stdio
+zig-out/bin/zsafe-lsp                   # JSON-RPC 2.0 over stdio
 ```
 
 ## API Overview
