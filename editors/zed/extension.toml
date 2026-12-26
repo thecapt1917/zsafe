@@ -1,0 +1,11 @@
+id = "zsafe-lsp"
+name = "zsafe LSP"
+version = "0.1.0"
+schema_version = 1
+authors = ["thecapt1917"]
+description = "Memory-safety diagnostics (ZSAFE001-ZSAFE005) for Zig via zsafe-lsp"
+repository = "https://github.com/thecapt1917/zsafe"
+
+[language_servers.zsafe-lsp]
+name = "zsafe-lsp"
+languages = ["Zig"]
