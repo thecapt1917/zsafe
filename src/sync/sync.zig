@@ -117,6 +117,140 @@ pub fn Mutex(comptime T: type) type {
     };
 }
 
+/// Alias for Arc(T) per PRD §11 naming.
+pub const Shared = Arc;
+
+/// Atomic readers-writer lock allowing multiple concurrent readers or one exclusive writer.
+/// No std.Io context required; suitable for short critical sections.
+pub fn RwLock(comptime T: type) type {
+    return struct {
+        const Self = @This();
+        const WRITER_BIT: usize = 1 << (@bitSizeOf(usize) - 1);
+
+        pub const ReadGuard = struct {
+            lock_ptr: *Self,
+            unlocked: bool,
+
+            pub fn get(self: *const ReadGuard) Error!*const T {
+                if (self.unlocked) return Error.InvalidHandle;
+                return &self.lock_ptr.value;
+            }
+
+            pub fn unlock(self: *ReadGuard) void {
+                if (self.unlocked) return;
+                self.unlocked = true;
+                _ = self.lock_ptr.state.fetchSub(1, .release);
+            }
+        };
+
+        pub const WriteGuard = struct {
+            lock_ptr: *Self,
+            unlocked: bool,
+
+            pub fn get(self: *const WriteGuard) Error!*const T {
+                if (self.unlocked) return Error.InvalidHandle;
+                return &self.lock_ptr.value;
+            }
+
+            pub fn getMut(self: *WriteGuard) Error!*T {
+                if (self.unlocked) return Error.InvalidHandle;
+                return &self.lock_ptr.value;
+            }
+
+            pub fn unlock(self: *WriteGuard) void {
+                if (self.unlocked) return;
+                self.unlocked = true;
+                _ = self.lock_ptr.state.fetchAnd(~WRITER_BIT, .release);
+            }
+        };
+
+        state: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
+        value: T,
+
+        pub fn init(value: T) Self {
+            return .{ .value = value };
+        }
+
+        pub fn tryReadLock(self: *Self) ?ReadGuard {
+            var cur = self.state.load(.monotonic);
+            while (true) {
+                if (cur & WRITER_BIT != 0) return null;
+                if (self.state.cmpxchgWeak(cur, cur + 1, .acquire, .monotonic)) |next| {
+                    cur = next;
+                } else {
+                    return .{ .lock_ptr = self, .unlocked = false };
+                }
+            }
+        }
+
+        pub fn readLock(self: *Self) ReadGuard {
+            while (true) {
+                if (self.tryReadLock()) |guard| return guard;
+                std.atomic.spinLoopHint();
+            }
+        }
+
+        pub fn tryWriteLock(self: *Self) ?WriteGuard {
+            if (self.state.cmpxchgStrong(0, WRITER_BIT, .acquire, .monotonic) == null) {
+                return .{ .lock_ptr = self, .unlocked = false };
+            }
+            return null;
+        }
+
+        pub fn writeLock(self: *Self) WriteGuard {
+            while (true) {
+                if (self.tryWriteLock()) |guard| return guard;
+                std.atomic.spinLoopHint();
+            }
+        }
+    };
+}
+
+/// Blocking mutex wrapper backed by Zig 0.17.1's std.Io.Mutex for long critical sections.
+pub fn IoMutex(comptime T: type) type {
+    return struct {
+        const Self = @This();
+
+        pub const Guard = struct {
+            mutex: *Self,
+            unlocked: bool,
+
+            pub fn get(self: *const Guard) Error!*const T {
+                if (self.unlocked) return Error.InvalidHandle;
+                return &self.mutex.value;
+            }
+
+            pub fn getMut(self: *Guard) Error!*T {
+                if (self.unlocked) return Error.InvalidHandle;
+                return &self.mutex.value;
+            }
+
+            pub fn unlock(self: *Guard, io: std.Io) void {
+                if (self.unlocked) return;
+                self.unlocked = true;
+                self.mutex.mu.unlock(io);
+            }
+        };
+
+        mu: std.Io.Mutex = .init,
+        value: T,
+
+        pub fn init(value: T) Self {
+            return .{ .value = value };
+        }
+
+        pub fn lock(self: *Self, io: std.Io) std.Io.Cancelable!Guard {
+            try self.mu.lock(io);
+            return .{ .mutex = self, .unlocked = false };
+        }
+
+        pub fn lockUncancelable(self: *Self, io: std.Io) Guard {
+            self.mu.lockUncancelable(io);
+            return .{ .mutex = self, .unlocked = false };
+        }
+    };
+}
+
 test "arc clone, read, release without leak" {
     var a1 = try Arc(i32).init(std.testing.allocator, 42);
     try std.testing.expectEqual(@as(usize, 1), a1.strongCount());
@@ -144,12 +278,12 @@ test "mutex lock guard protects value and unlock is idempotent" {
 }
 
 test "arc and mutex shared across threads" {
-    const Shared = Arc(Mutex(usize));
-    var shared = try Shared.init(std.testing.allocator, Mutex(usize).init(0));
+    const SharedMutex = Arc(Mutex(usize));
+    var shared = try SharedMutex.init(std.testing.allocator, Mutex(usize).init(0));
     defer shared.release();
 
     const Worker = struct {
-        fn run(arc: Shared) void {
+        fn run(arc: SharedMutex) void {
             var handle = arc;
             defer handle.release();
             const m = handle.get() catch return;
@@ -172,4 +306,91 @@ test "arc and mutex shared across threads" {
     var g = @constCast(m).lock();
     defer g.unlock();
     try std.testing.expectEqual(@as(usize, 2000), (try g.get()).*);
+}
+
+test "rwlock allows concurrent readers and exclusive writer" {
+    var rw = RwLock(i32).init(10);
+    var r1 = rw.tryReadLock().?;
+    var r2 = rw.tryReadLock().?;
+    try std.testing.expectEqual(@as(i32, 10), (try r1.get()).*);
+    try std.testing.expectEqual(@as(i32, 10), (try r2.get()).*);
+    try std.testing.expect(rw.tryWriteLock() == null);
+
+    r1.unlock();
+    r1.unlock(); // idempotent
+    try std.testing.expectError(Error.InvalidHandle, r1.get());
+    try std.testing.expect(rw.tryWriteLock() == null);
+    r2.unlock();
+
+    var w = rw.tryWriteLock().?;
+    try std.testing.expect(rw.tryReadLock() == null);
+    try std.testing.expect(rw.tryWriteLock() == null);
+    (try w.getMut()).* = 99;
+    w.unlock();
+    w.unlock(); // idempotent
+    try std.testing.expectError(Error.InvalidHandle, w.get());
+
+    var r3 = rw.readLock();
+    defer r3.unlock();
+    try std.testing.expectEqual(@as(i32, 99), (try r3.get()).*);
+}
+
+test "shared arc rwlock across reader and writer threads" {
+    const SharedRw = Shared(RwLock(usize));
+    var shared = try SharedRw.init(std.testing.allocator, RwLock(usize).init(0));
+    defer shared.release();
+
+    const Writer = struct {
+        fn run(arc: SharedRw) void {
+            var h = arc;
+            defer h.release();
+            const rw = h.get() catch return;
+            var i: usize = 0;
+            while (i < 500) : (i += 1) {
+                var w = @constCast(rw).writeLock();
+                defer w.unlock();
+                const p = w.getMut() catch return;
+                p.* += 1;
+            }
+        }
+    };
+
+    const Reader = struct {
+        fn run(arc: SharedRw) void {
+            var h = arc;
+            defer h.release();
+            const rw = h.get() catch return;
+            var i: usize = 0;
+            while (i < 500) : (i += 1) {
+                var r = @constCast(rw).readLock();
+                defer r.unlock();
+                _ = r.get() catch return;
+            }
+        }
+    };
+
+    const w1 = try std.Thread.spawn(.{}, Writer.run, .{try shared.clone()});
+    const w2 = try std.Thread.spawn(.{}, Writer.run, .{try shared.clone()});
+    const r1 = try std.Thread.spawn(.{}, Reader.run, .{try shared.clone()});
+    const r2 = try std.Thread.spawn(.{}, Reader.run, .{try shared.clone()});
+    w1.join();
+    w2.join();
+    r1.join();
+    r2.join();
+
+    const rw = try shared.get();
+    var r = @constCast(rw).readLock();
+    defer r.unlock();
+    try std.testing.expectEqual(@as(usize, 1000), (try r.get()).*);
+}
+
+test "iomutex lock guard protects value and unlock is idempotent" {
+    const io = std.testing.io;
+    var m = IoMutex(i32).init(5);
+    var g = m.lockUncancelable(io);
+    (try g.getMut()).* += 7;
+    try std.testing.expectEqual(@as(i32, 12), (try g.get()).*);
+    g.unlock(io);
+    g.unlock(io); // idempotent
+    try std.testing.expectError(Error.InvalidHandle, g.get());
 }

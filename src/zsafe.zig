@@ -23,7 +23,10 @@ pub const SafeList = safe_list_mod.SafeList;
 pub const SafeMap = safe_map_mod.SafeMap;
 pub const Resource = resource_mod.Resource;
 pub const Arc = sync_mod.Arc;
+pub const Shared = sync_mod.Shared;
 pub const Mutex = sync_mod.Mutex;
+pub const RwLock = sync_mod.RwLock;
+pub const IoMutex = sync_mod.IoMutex;
 
 test {
     _ = owned_mod;
