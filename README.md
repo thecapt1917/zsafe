@@ -18,6 +18,19 @@ zsafe does **not** replace Zig's manual control and is **not** equivalent to Rus
 - Zig `0.17.1`
 - Zero external dependencies
 
+## Installation
+
+```bash
+zig fetch --save git+https://github.com/thecapt1917/zsafe.git
+```
+
+In `build.zig`:
+
+```zig
+const zsafe_dep = b.dependency("zsafe", .{ .target = target, .optimize = optimize });
+exe.root_module.addImport("zsafe", zsafe_dep.module("zsafe"));
+```
+
 ## Quick Commands
 
 ```bash
