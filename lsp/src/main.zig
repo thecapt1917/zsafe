@@ -1,10 +1,11 @@
 const std = @import("std");
 const rules = @import("analyzer_rules");
 
-/// Decodes a file:// URI into a filesystem path (handles Windows drive letters and %20).
+/// Decodes a file:// URI into a filesystem path (handles Windows drive letters and %20 / %3A).
 pub fn decodeFileUri(allocator: std.mem.Allocator, uri: []const u8) ![]u8 {
     var rest = uri;
-    if (std.mem.startsWith(u8, rest, "file:///")) {
+    const has_triple_slash = std.mem.startsWith(u8, rest, "file:///");
+    if (has_triple_slash) {
         rest = rest["file:///".len..];
     } else if (std.mem.startsWith(u8, rest, "file://")) {
         rest = rest["file://".len..];
@@ -12,12 +13,6 @@ pub fn decodeFileUri(allocator: std.mem.Allocator, uri: []const u8) ![]u8 {
 
     var out: std.ArrayList(u8) = .empty;
     errdefer out.deinit(allocator);
-
-    // Non-Windows absolute paths start with '/', Windows drive paths look like "D:/..."
-    const is_windows_drive = rest.len >= 2 and std.ascii.isAlphabetic(rest[0]) and rest[1] == ':';
-    if (std.mem.startsWith(u8, uri, "file:///") and !is_windows_drive) {
-        try out.append(allocator, '/');
-    }
 
     var i: usize = 0;
     while (i < rest.len) {
@@ -30,6 +25,12 @@ pub fn decodeFileUri(allocator: std.mem.Allocator, uri: []const u8) ![]u8 {
         }
         try out.append(allocator, rest[i]);
         i += 1;
+    }
+
+    // Check Windows drive letter AFTER percent-decoding (handles file:///d%3A/...).
+    const is_windows_drive = out.items.len >= 2 and std.ascii.isAlphabetic(out.items[0]) and out.items[1] == ':';
+    if (has_triple_slash and !is_windows_drive) {
+        try out.insert(allocator, 0, '/');
     }
     return out.toOwnedSlice(allocator);
 }
@@ -216,6 +217,10 @@ test "decodeFileUri handles Windows drive letters and %20" {
     const p2 = try decodeFileUri(std.testing.allocator, "file:///tmp/my%20file.zig");
     defer std.testing.allocator.free(p2);
     try std.testing.expectEqualStrings("/tmp/my file.zig", p2);
+
+    const p3 = try decodeFileUri(std.testing.allocator, "file:///d%3A/DEV/Zig/zsafe/test_diag.zig");
+    defer std.testing.allocator.free(p3);
+    try std.testing.expectEqualStrings("d:/DEV/Zig/zsafe/test_diag.zig", p3);
 }
 
 test "parseContentLength parses valid header and rejects malformed" {
