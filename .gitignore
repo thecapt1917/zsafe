@@ -3,3 +3,4 @@ zig-out/
 editors/zed/target/
 editors/zed/extension.wasm
 editors/zed/Cargo.lock
+PRD.md
