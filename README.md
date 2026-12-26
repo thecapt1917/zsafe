@@ -63,5 +63,6 @@ zig-out/bin/zsafe-lsp                   # JSON-RPC 2.0 over stdio
 - [Borrowing](docs/borrowing.md)
 - [Lifetime & Scope](docs/lifetime.md)
 - [Static Analyzer & LSP](docs/analyzer.md)
+- [AI Agent Skill (`SKILL.md`)](SKILL.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)
