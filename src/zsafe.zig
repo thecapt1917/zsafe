@@ -8,8 +8,10 @@ const safe_string_mod = @import("containers/safe_string.zig");
 const safe_buffer_mod = @import("containers/safe_buffer.zig");
 const safe_list_mod = @import("containers/safe_list.zig");
 const safe_map_mod = @import("containers/safe_map.zig");
+const pool_mod = @import("containers/pool.zig");
 const resource_mod = @import("resource/resource.zig");
 const sync_mod = @import("sync/sync.zig");
+const channel_mod = @import("sync/channel.zig");
 
 pub const Owned = owned_mod.Owned;
 pub const Borrowed = owned_mod.Borrowed;
@@ -21,12 +23,14 @@ pub const SafeString = safe_string_mod.SafeString;
 pub const SafeBuffer = safe_buffer_mod.SafeBuffer;
 pub const SafeList = safe_list_mod.SafeList;
 pub const SafeMap = safe_map_mod.SafeMap;
+pub const Pool = pool_mod.Pool;
 pub const Resource = resource_mod.Resource;
 pub const Arc = sync_mod.Arc;
 pub const Shared = sync_mod.Shared;
 pub const Mutex = sync_mod.Mutex;
 pub const RwLock = sync_mod.RwLock;
 pub const IoMutex = sync_mod.IoMutex;
+pub const Channel = channel_mod.Channel;
 
 test {
     _ = owned_mod;
@@ -36,8 +40,10 @@ test {
     _ = safe_buffer_mod;
     _ = safe_list_mod;
     _ = safe_map_mod;
+    _ = pool_mod;
     _ = resource_mod;
     _ = sync_mod;
+    _ = channel_mod;
 }
 
 test "error set is accessible" {
