@@ -9,6 +9,7 @@ const VarState = struct {
     name: []const u8,
     decl_line: usize,
     deinited: bool = false,
+    deinited_depth: usize = 0,
     deferred_deinit: bool = false,
     moved: bool = false,
 };
@@ -61,6 +62,16 @@ pub fn analyzeSource(
                         }
                     }
                     vars.clearRetainingCapacity();
+                } else {
+                    // Exiting a nested branch (e.g., if/else): clear branch-local deinit state
+                    // so code after `if (cond) { x.deinit(); return; }` isn't flagged falsely.
+                    var it = vars.valueIterator();
+                    while (it.next()) |vs| {
+                        if (vs.deinited and vs.deinited_depth > brace_depth) {
+                            vs.deinited = false;
+                            vs.deinited_depth = 0;
+                        }
+                    }
                 }
                 continue;
             },
@@ -88,6 +99,13 @@ pub fn analyzeSource(
                     {
                         found_owned_init = true;
                         break;
+                    }
+                    if (std.mem.eql(u8, method, "move")) {
+                        if (vars.getPtr(recv)) |src_vs| {
+                            src_vs.moved = true;
+                            found_owned_init = true;
+                            break;
+                        }
                     }
                     // Also handle `Owned(T).init` / `SafeArray(T).init` where `)` precedes `.init`.
                 }
@@ -150,6 +168,7 @@ pub fn analyzeSource(
                         });
                     } else {
                         vs.deinited = true;
+                        vs.deinited_depth = brace_depth;
                     }
                 } else if (std.mem.eql(u8, method, "move")) {
                     vs.moved = true;
@@ -315,4 +334,36 @@ test "detects ZSAFE005 use after move" {
 test "syntax error returns ParseError" {
     const src: [:0]const u8 = "fn broken( {";
     try std.testing.expectError(error.ParseError, analyzeSource(std.testing.allocator, "b.zig", src));
+}
+
+test "tracks move destination for ZSAFE003" {
+    const src: [:0]const u8 =
+        \\fn f(a: anytype) !void {
+        \\    var x = try Owned(i32).init(a, 1);
+        \\    var y = try x.move();
+        \\    _ = try y.get();
+        \\}
+    ;
+    const ds = try analyzeSource(std.testing.allocator, "m.zig", src);
+    defer std.testing.allocator.free(ds);
+    try std.testing.expectEqual(@as(usize, 1), ds.len);
+    try std.testing.expectEqual(Code.ZSAFE003, ds[0].code);
+    try std.testing.expectEqual(@as(usize, 3), ds[0].line);
+}
+
+test "branch-local deinit does not falsely flag access after block exit" {
+    const src: [:0]const u8 =
+        \\fn f(a: anytype, cond: bool) !void {
+        \\    var x = try Owned(i32).init(a, 1);
+        \\    defer x.deinit() catch {};
+        \\    if (cond) {
+        \\        try x.deinit();
+        \\        return;
+        \\    }
+        \\    _ = try x.get();
+        \\}
+    ;
+    const ds = try analyzeSource(std.testing.allocator, "b.zig", src);
+    defer std.testing.allocator.free(ds);
+    try std.testing.expectEqual(@as(usize, 0), ds.len);
 }
