@@ -72,12 +72,18 @@ fn publishDiagnostics(
     io: std.Io,
     out: *std.Io.Writer,
     uri: []const u8,
+    inline_text: ?[]const u8,
 ) !void {
     const path = try decodeFileUri(allocator, uri);
     defer allocator.free(path);
 
-    const raw = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .unlimited) catch return;
-    defer allocator.free(raw);
+    const owned_raw: ?[]u8 = if (inline_text == null)
+        (std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .unlimited) catch return)
+    else
+        null;
+    defer if (owned_raw) |r| allocator.free(r);
+    const raw = inline_text orelse owned_raw.?;
+
     const source = try allocator.allocSentinel(u8, raw.len, 0);
     defer allocator.free(source);
     @memcpy(source, raw);
@@ -94,8 +100,8 @@ fn publishDiagnostics(
         if (idx > 0) try aw.writer.writeByte(',');
         const line0 = if (d.line > 0) d.line - 1 else 0;
         try aw.writer.print(
-            "{{\"range\":{{\"start\":{{\"line\":{d},\"character\":0}},\"end\":{{\"line\":{d},\"character\":1}}}},\"severity\":2,\"code\":\"{s}\",\"source\":\"zsafe\",\"message\":",
-            .{ line0, line0, @tagName(d.code) },
+            "{{\"range\":{{\"start\":{{\"line\":{d},\"character\":{d}}},\"end\":{{\"line\":{d},\"character\":{d}}}}},\"severity\":2,\"code\":\"{s}\",\"source\":\"zsafe\",\"message\":",
+            .{ line0, d.col, line0, d.end_col, @tagName(d.code) },
         );
         try writeJsonString(&aw.writer, d.reason);
         try aw.writer.writeByte('}');
@@ -180,7 +186,8 @@ pub fn main(init: std.process.Init) !void {
             try aw.writer.writeAll(",\"result\":{\"capabilities\":{\"textDocumentSync\":1}}}");
             try writeFramed(out, aw.written());
         } else if (std.mem.eql(u8, method, "textDocument/didOpen") or
-            std.mem.eql(u8, method, "textDocument/didSave"))
+            std.mem.eql(u8, method, "textDocument/didSave") or
+            std.mem.eql(u8, method, "textDocument/didChange"))
         {
             const params = obj.get("params") orelse continue;
             if (params != .object) continue;
@@ -188,7 +195,25 @@ pub fn main(init: std.process.Init) !void {
             if (td != .object) continue;
             const uri_val = td.object.get("uri") orelse continue;
             if (uri_val != .string) continue;
-            try publishDiagnostics(allocator, io, out, uri_val.string);
+
+            var inline_text: ?[]const u8 = null;
+            if (std.mem.eql(u8, method, "textDocument/didOpen")) {
+                if (td.object.get("text")) |tv| {
+                    if (tv == .string) inline_text = tv.string;
+                }
+            } else if (std.mem.eql(u8, method, "textDocument/didChange")) {
+                if (params.object.get("contentChanges")) |cc| {
+                    if (cc == .array and cc.array.items.len > 0) {
+                        const first = cc.array.items[0];
+                        if (first == .object) {
+                            if (first.object.get("text")) |tv| {
+                                if (tv == .string) inline_text = tv.string;
+                            }
+                        }
+                    }
+                }
+            }
+            try publishDiagnostics(allocator, io, out, uri_val.string, inline_text);
         } else if (std.mem.eql(u8, method, "shutdown")) {
             shutting_down = true;
             var aw: std.Io.Writer.Allocating = .init(allocator);

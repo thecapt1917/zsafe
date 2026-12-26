@@ -20,6 +20,7 @@ Exit codes: `0` (clean), `1` (diagnostics found), `2` (usage or parse error).
 | `ZSAFE003` | Possible missing cleanup (no `deinit()`, `defer deinit()`, or `move()`) |
 | `ZSAFE004` | Unsafe escape (`*Unsafe` method call) |
 | `ZSAFE005` | Possible use after `move()` |
+| `ZSAFE006` | Possible missing borrow `release()` |
 
 ## Limitations
 
@@ -27,4 +28,4 @@ The current rule engine performs an intraprocedural token-order scan per functio
 
 ## LSP
 
-`zig-out/bin/zsafe-lsp` exposes `zsafe-analyzer` diagnostics over stdio JSON-RPC 2.0 (`initialize`, `textDocument/didOpen`, `textDocument/didSave`, `shutdown`, `exit`).
+`zig-out/bin/zsafe-lsp` exposes `zsafe-analyzer` diagnostics over stdio JSON-RPC 2.0 (`initialize`, `textDocument/didOpen`, `textDocument/didChange`, `textDocument/didSave`, `shutdown`, `exit`).

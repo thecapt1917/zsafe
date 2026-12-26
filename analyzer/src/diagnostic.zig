@@ -11,6 +11,7 @@ pub const Code = enum {
     ZSAFE003, // possible missing cleanup
     ZSAFE004, // unsafe pointer/raw escape
     ZSAFE005, // possible use after move
+    ZSAFE006, // possible missing borrow release
 };
 
 pub const Diagnostic = struct {
@@ -18,6 +19,8 @@ pub const Diagnostic = struct {
     severity: Severity,
     file: []const u8,
     line: usize,
+    col: usize = 0,
+    end_col: usize = 1,
     reason: []const u8,
     suggestion: []const u8,
 };
