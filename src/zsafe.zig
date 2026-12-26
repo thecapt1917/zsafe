@@ -6,6 +6,9 @@ const scope_mod = @import("core/scope.zig");
 const safe_array_mod = @import("containers/safe_array.zig");
 const safe_string_mod = @import("containers/safe_string.zig");
 const safe_buffer_mod = @import("containers/safe_buffer.zig");
+const safe_list_mod = @import("containers/safe_list.zig");
+const safe_map_mod = @import("containers/safe_map.zig");
+const resource_mod = @import("resource/resource.zig");
 const sync_mod = @import("sync/sync.zig");
 
 pub const Owned = owned_mod.Owned;
@@ -16,6 +19,9 @@ pub const ScopedRef = scope_mod.ScopedRef;
 pub const SafeArray = safe_array_mod.SafeArray;
 pub const SafeString = safe_string_mod.SafeString;
 pub const SafeBuffer = safe_buffer_mod.SafeBuffer;
+pub const SafeList = safe_list_mod.SafeList;
+pub const SafeMap = safe_map_mod.SafeMap;
+pub const Resource = resource_mod.Resource;
 pub const Arc = sync_mod.Arc;
 pub const Mutex = sync_mod.Mutex;
 
@@ -25,6 +31,9 @@ test {
     _ = safe_array_mod;
     _ = safe_string_mod;
     _ = safe_buffer_mod;
+    _ = safe_list_mod;
+    _ = safe_map_mod;
+    _ = resource_mod;
     _ = sync_mod;
 }
 
